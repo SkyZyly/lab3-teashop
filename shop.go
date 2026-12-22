@@ -99,6 +99,28 @@ func (s *Shop) UpdateOrder(ctx context.Context, req api.UpdateOrderRequestObject
 	return api.UpdateOrder200JSONResponse(o), nil
 }
 
+func (s *Shop) CancelOrder(ctx context.Context, req api.CancelOrderRequestObject) (api.CancelOrderResponseObject, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	o, found := s.orders[req.Id]
+	if !found {
+		return api.CancelOrder404ApplicationProblemPlusJSONResponse{
+			NotFoundApplicationProblemPlusJSONResponse: api.NotFoundApplicationProblemPlusJSONResponse(notFound(req.Id)),
+		}, nil
+	}
+	if o.Status != api.Pending && o.Status != api.Preparing {
+		return api.CancelOrder409ApplicationProblemPlusJSONResponse{
+			ConflictApplicationProblemPlusJSONResponse: api.ConflictApplicationProblemPlusJSONResponse(
+				problem("order-state", "ยกเลิกไม่ได้แล้ว", 409,
+					fmt.Sprintf("ออเดอร์ %d อยู่ในสถานะ %s แล้ว", o.Id, o.Status))),
+		}, nil
+	}
+	o.Status = api.Cancelled
+	s.orders[o.Id] = o
+	return api.CancelOrder201JSONResponse(o), nil
+}
+
 // แล็บข้อ 4: เขียนฟังก์ชัน CancelOrder · POST /orders/{id}/cancellation
 //
 // กติกาจากสัญญา
